@@ -5,6 +5,10 @@
 !*/
 
 # But do ignore these folders
+.vs/
+x64/
+Debug/
+Release/
 # node_modules/
 # vendor/
 
@@ -17,15 +21,30 @@
 !*.bat
 !*.c
 !*.cpp
+!*.h
+!*.ico
 !*.inc
 !*.jpg
 !*.jpeg
+!*.manifest
 !*.md
 !*.png
 !*.rc
+!*.s
 !*.svg
 !*.txt
 !Makefile
+!LICENSE
+
+# Visual Studio project files
+!*.sln
+!*.slnx
+!*.vcxproj
+!*.vcxproj.filters
 
 # Don't ignore gitignore file itself
 !.gitignore
+
+# Additional optional files
+!.editorconfig
+!.gitattributes
