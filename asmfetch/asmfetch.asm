@@ -249,7 +249,7 @@ versionSubKey   BYTE    "SOFTWARE\Microsoft\Windows NT\CurrentVersion", 0
 displayVersion  BYTE    "DisplayVersion", 0
 ubrValName      BYTE    "UBR", 0
 ; Prompt
-exitPrompt      BYTE    "Press ENTER key to exit..."
+exitPrompt      BYTE    "Press Enter to exit..."
 
 ;----------------------------------------------------------------------------
 ; Code Segment
@@ -440,7 +440,6 @@ done:
         lea     r9, nbrd
         mov     QWORD PTR [rsp+32], 0
         call    ReadConsoleA
-
 exit:
         xor     ecx, ecx
         call    ExitProcess

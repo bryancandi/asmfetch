@@ -10,10 +10,10 @@
   <Identity
     Name="BryanCandiliere.asmfetch"
     Publisher="CN=ADEFCEEB-3530-4AE3-94F1-1D97F2B16F17"
-    Version="0.5.0.0" />
+    Version="0.5.1.0" />
 
   <Properties>
-    <DisplayName>asmfetch</DisplayName>
+    <DisplayName>AsmFetch</DisplayName>
     <PublisherDisplayName>High Desert Computing</PublisherDisplayName>
     <Logo>Images\StoreLogo.png</Logo>
   </Properties>
@@ -32,8 +32,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="asmfetch"
-        Description="Asmfetch is a lightweight command-line system information utility for 64-bit Windows, written in pure x86-64 assembly language with zero external runtime dependencies. It has a minimal footprint and displays key details about your operating system and hardware directly in the console."
+        DisplayName="AsmFetch"
+        Description="AsmFetch is a lightweight command-line system information utility for 64-bit Windows, written in pure x86-64 assembly language with zero external runtime dependencies. It has a minimal footprint and displays key details about your operating system and hardware directly in the console."
         BackgroundColor="transparent"
         Square150x150Logo="Images\Square150x150Logo.png"
         Square44x44Logo="Images\Square44x44Logo.png">
