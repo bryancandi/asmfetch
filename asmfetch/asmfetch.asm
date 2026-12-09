@@ -55,6 +55,7 @@ ubrLength       DWORD   4
 
         .DATA?
 ; Handles and Win32 function variables
+stdin           QWORD   ?                   ; Handle to standard input device
 stdout          QWORD   ?                   ; Handle to standard output device
 nbwr            DWORD   ?                   ; Number of bytes (characters) actually written
 nbrd            DWORD   ?                   ; Number of bytes (characters) actually read
@@ -85,6 +86,7 @@ dispVerBuffer   BYTE    MaxBuf DUP (?)      ; Display Version value (24H2, 25H2,
 ubrBuffer       DWORD   ?                   ; Update Build Revision (UBR) registry value buffer
 ; General purpose variables
 tmpbuf          BYTE    MaxBuf DUP (?)      ; Temp buffer for Int2Str or general use
+readbuf         BYTE    MaxBuf DUP (?)      ; Buffer for ReadConsoleA
 
         .CONST
 ; Header strings
@@ -246,6 +248,8 @@ dblsp           BYTE    0Dh, 0Ah, 0Ah       ; CRLFLF
 versionSubKey   BYTE    "SOFTWARE\Microsoft\Windows NT\CurrentVersion", 0
 displayVersion  BYTE    "DisplayVersion", 0
 ubrValName      BYTE    "UBR", 0
+; Prompt
+exitPrompt      BYTE    "Press ENTER key to exit..."
 
 ;----------------------------------------------------------------------------
 ; Code Segment
@@ -255,9 +259,18 @@ ubrValName      BYTE    "UBR", 0
 start   PROC                                ; Program entry procedure / start
         sub     rsp, 40                     ; Reserve "shadow space" on stack for 4 args (32 shadow + 8 alignment)
 
+        ; Obtain handle for standard input.
+        mov     rcx, STD_INPUT_HANDLE       ; Standard input device code for GetStdHandle
+        call    GetStdHandle                ; Return handle to standard input
+        cmp     eax, -1                     ; Check for failure code (-1)
+        je      exit
+        mov     [stdin], rax                ; Store the handle for console input
+
         ; Obtain handle for standard output.
         mov     rcx, STD_OUTPUT_HANDLE      ; Standard output device code for GetStdHandle
         call    GetStdHandle                ; Return handle to standard output
+        cmp     eax, -1                     ; Check for failure code (-1)
+        je      exit
         mov     [stdout], rax               ; Store the handle for console output
 
         ; Operating System:
@@ -419,6 +432,16 @@ skip_network_print:
 done:
        ;StrOut  dblsp, LENGTHOF dblsp
         StrOut  newln, LENGTHOF newln
+        StrOut  exitPrompt, LENGTHOF exitPrompt
+
+        mov     rcx, [stdin]
+        lea     rdx, readbuf
+        mov     r8, MaxBuf
+        lea     r9, nbrd
+        mov     QWORD PTR [rsp+32], 0
+        call    ReadConsoleA
+
+exit:
         xor     ecx, ecx
         call    ExitProcess
 start   ENDP

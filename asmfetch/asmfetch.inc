@@ -32,6 +32,7 @@ RegGetValueA            PROTO hkey:QWORD, lpSubKey:PTR BYTE, lpValue:PTR BYTE, d
 ; Console I/O
 GetStdHandle            PROTO nStdHandle:DWORD
 WriteConsoleA           PROTO hConsoleOutput:QWORD, lpBuffer:PTR, nNumberOfCharsToWrite:DWORD, lpNumberOfCharsWritten:PTR DWORD, lpReserved:PTR
+ReadConsoleA            PROTO hConsoleInput:QWORD, lpBuffer:PTR, nNumberOfCharsToRead:DWORD, lpNumberOfCharsRead:PTR DWORD, pInputControl:PTR
 
 ; System Information
 GetAdaptersInfo         PROTO AdapterInfo:QWORD, SizePointer:QWORD
@@ -49,6 +50,7 @@ RtlGetVersion           PROTO lpVersionInformation:PTR RTL_OSVERSIONINFOEXW
 ;----------------------------------------------------------------------------
 
 ; Win32 handles and flags
+STD_INPUT_HANDLE                EQU -10
 STD_OUTPUT_HANDLE               EQU -11
 HKEY_LOCAL_MACHINE              EQU 80000002h
 RRF_RT_REG_SZ                   EQU 2h
