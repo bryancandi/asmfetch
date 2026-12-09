@@ -5,12 +5,13 @@
 !*/
 
 # But do ignore these folders
+# Keep build, IDE, and Store packaging artifacts ignored
 .vs/
 x64/
 Debug/
 Release/
-# node_modules/
-# vendor/
+AppPackages/
+BundleArtifacts/
 
 # But don't ignore these files
 # !/.devcontainer.json
@@ -42,9 +43,15 @@ Release/
 !*.vcxproj
 !*.vcxproj.filters
 
-# Don't ignore gitignore file itself
-!.gitignore
+# Windows Application Packaging Project files (in asmfetch.Package/)
+!*.wapproj
+!*.appxmanifest
+!*.pfx
+!asmfetch.Package/Assets/**
 
 # Additional optional files
 !.editorconfig
 !.gitattributes
+
+# Don't ignore gitignore file itself
+!.gitignore
