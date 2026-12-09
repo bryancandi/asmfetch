@@ -1,5 +1,8 @@
 <Solution>
   <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM" />
+    <Platform Name="ARM64" />
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
@@ -8,5 +11,11 @@
     <File Path="LICENSE" />
     <File Path="README.md" />
   </Folder>
-  <Project Path="asmfetch/asmfetch.vcxproj" Id="7788c407-6863-4a9b-8580-b5d0f20b881c" />
+  <Project Path="asmfetch.Package/asmfetch.Package.wapproj" Type="c7167f0d-bc9f-4e6e-afe1-012c56b48db5" Id="2a12be36-767f-41b7-8d05-8cd8c91b25fe">
+    <Deploy />
+  </Project>
+  <Project Path="asmfetch/asmfetch.vcxproj" Id="7788c407-6863-4a9b-8580-b5d0f20b881c">
+    <Platform Solution="*|ARM" Project="x64" />
+    <Platform Solution="*|ARM64" Project="x64" />
+  </Project>
 </Solution>
