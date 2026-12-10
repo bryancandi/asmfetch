@@ -10,7 +10,7 @@
   <Identity
     Name="BryanCandiliere.asmfetch"
     Publisher="CN=ADEFCEEB-3530-4AE3-94F1-1D97F2B16F17"
-    Version="0.5.1.0" />
+    Version="0.5.2.0" />
 
   <Properties>
     <DisplayName>AsmFetch</DisplayName>
@@ -37,7 +37,7 @@
         BackgroundColor="transparent"
         Square150x150Logo="Images\Square150x150Logo.png"
         Square44x44Logo="Images\Square44x44Logo.png">
-        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png"  ShortName="asmfetch" Square71x71Logo="Images\SmallTile.png" Square310x310Logo="Images\LargeTile.png">
+        <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png"  ShortName="AsmFetch" Square71x71Logo="Images\SmallTile.png" Square310x310Logo="Images\LargeTile.png">
         </uap:DefaultTile >
         <uap:SplashScreen Image="Images\SplashScreen.png" />
       </uap:VisualElements>
@@ -53,7 +53,6 @@
   </Applications>
 
   <Capabilities>
-    <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 </Package>
