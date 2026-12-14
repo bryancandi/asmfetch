@@ -92,6 +92,10 @@ pAdapterMemory  QWORD   ?                   ; Pointer to allocated memory block 
 ; Registry
 dispVerBuffer   BYTE    MaxBuf DUP (?)      ; Display Version value (24H2, 25H2, etc.)
 ubrBuffer       DWORD   ?                   ; Update Build Revision (UBR) registry value buffer
+boardBuffer     BYTE    MaxBuf DUP (?)
+biosBuffer      BYTE    MaxBuf DUP (?)
+boardLength     DWORD   ?
+biosLength      DWORD   ?
 ; General purpose variables
 tmpbuf          BYTE    MaxBuf DUP (?)      ; Temp buffer for Int2Str or general use
 readbuf         BYTE    MaxBuf DUP (?)      ; Buffer for ReadConsoleA
@@ -219,6 +223,10 @@ minutes_label   BYTE    " minutes"
 minute_label    BYTE    " minute"
 seconds_label   BYTE    " seconds"
 second_label    BYTE    " second"
+; Board function strings
+board_label     BYTE    "Model        : "
+bios_label      BYTE    "BIOS Vendor  : "
+bios_ver_label  BYTE    "BIOS Version : "
 ; Processor function strings
 cpu_vendor      BYTE    "Vendor       : "
 cpu_name        BYTE    "Model        : "
@@ -230,14 +238,14 @@ cpu_arm         BYTE    "ARM"
 cpu_arm64       BYTE    "ARM64"
 cpu_ia64        BYTE    "Intel Itanium"
 ; Memory function strings
-mem_total       BYTE    "Total        : "
-mem_avail       BYTE    "Available    : "
 mem_phys        BYTE    "Physical     : "
 mem_commit      BYTE    "Commit       : "
 mem_load        BYTE    "Load         : "
 ; Disks function strings
 disk_letter_pad BYTE    "          : "
 ; Network function strings
+adapter_label   BYTE    "Adapter      : "
+ipv4_label      BYTE    "IPv4         : "
 net_not_found   BYTE    "No configured network adapters found", 0Dh, 0Ah
 ; Formatting and utility strings
 unknown         BYTE    "unknown"
@@ -259,6 +267,12 @@ dblsp           BYTE    0Dh, 0Ah, 0Ah       ; CRLFLF
 versionSubKey   BYTE    "SOFTWARE\Microsoft\Windows NT\CurrentVersion", 0
 displayVersion  BYTE    "DisplayVersion", 0
 ubrValName      BYTE    "UBR", 0
+biosSubKey      BYTE    "HARDWARE\DESCRIPTION\System\BIOS", 0
+boardManufact   BYTE    "BaseBoardManufacturer", 0
+boardProduct    BYTE    "BaseBoardProduct", 0
+biosDate        BYTE    "BIOSReleaseDate", 0
+biosVendor      BYTE    "BIOSVendor", 0
+biosVersion     BYTE    "BIOSVersion", 0
 ; Prompt
 exitPrompt      BYTE    "Press Enter to exit..."
 
@@ -348,6 +362,41 @@ start   PROC                                ; Program entry procedure / start
         StrOut  uptime, LENGTHOF uptime
         call    SetTextColorBrightWhite
         call    PrintFormatUptime
+        StrOut  newln, LENGTHOF newln
+
+        ; Board section:
+        call    SetTextColorCyan
+        StrOut  header_board, LENGTHOF header_board
+        call    SetTextColorGray
+        StrOut  header_line, LENGTHOF header_line
+
+        call    SetTextColorYellow
+        StrOut  board_label, LENGTHOF board_label
+        call    SetTextColorBrightWhite
+        call    GetBoardManufacturer
+        StrOut  rax, r8d
+        StrOut  space, LENGTHOF space
+        call    GetBoardProduct
+        StrOut  rax, r8d
+        StrOut  newln, LENGTHOF newln
+
+        call    SetTextColorYellow
+        StrOut  bios_label, LENGTHOF bios_label
+        call    SetTextColorBrightWhite
+        call    GetBIOSVendor
+        StrOut  rax, r8d
+        StrOut  newln, LENGTHOF newln
+
+        call    SetTextColorYellow
+        StrOut  bios_ver_label, LENGTHOF bios_ver_label
+        call    SetTextColorBrightWhite
+        call    GetBIOSVersion
+        StrOut  rax, r8d
+        StrOut  space, LENGTHOF space
+        StrOut  l_paren, LENGTHOF l_paren
+        call    GetBIOSDate
+        StrOut  rax, r8d
+        StrOut  r_paren, LENGTHOF r_paren
         StrOut  newln, LENGTHOF newln
 
         ; Processor section:
@@ -1648,6 +1697,203 @@ uptime_done:
 PrintFormatUptime ENDP
 
 ;=========================================
+; Board Functions
+;=========================================
+
+; Return Board Manufacturer from registry in RAX; byte length in R8D.
+GetBoardManufacturer PROC
+        push    rbx
+        push    rdi
+        sub     rsp, 56                     ; Shadow space + 3 stack args
+
+        mov     boardLength, SIZEOF boardBuffer ; Inform RegGetValueA the size of the buffer
+        lea     rdi, boardBuffer
+        lea     rbx, boardLength
+
+        mov     rcx, HKEY_LOCAL_MACHINE     ; hkey
+        lea     rdx, biosSubKey             ; lpSubKey
+        lea     r8, boardManufact           ; lpValue
+        mov     r9, RRF_RT_REG_SZ           ; dwFlags
+        mov     QWORD PTR [rsp+32], 0       ; pdwType
+        mov     QWORD PTR [rsp+40], rdi     ; pvData
+        mov     QWORD PTR [rsp+48], rbx     ; pcbData - now contains actual lenght of the string written to buffer
+        call    RegGetValueA
+
+        test    eax, eax                    ; 0 = success; nz = failure (system error code)
+        jnz     fail
+
+        lea     rax, boardBuffer            ; Return pointer to display version string in RAX
+        mov     r8d, boardLength
+
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+
+fail:
+        lea     rax, unknown
+        mov     r8d, LENGTHOF unknown
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+GetBoardManufacturer ENDP
+
+; Return Board Product name from registry in RAX; byte length in R8D.
+GetBoardProduct PROC
+        push    rbx
+        push    rdi
+        sub     rsp, 56                     ; Shadow space + 3 stack args
+
+        mov     boardLength, SIZEOF boardBuffer ; Inform RegGetValueA the size of the buffer
+        lea     rdi, boardBuffer
+        lea     rbx, boardLength
+
+        mov     rcx, HKEY_LOCAL_MACHINE     ; hkey
+        lea     rdx, biosSubKey             ; lpSubKey
+        lea     r8, boardProduct            ; lpValue
+        mov     r9, RRF_RT_REG_SZ           ; dwFlags
+        mov     QWORD PTR [rsp+32], 0       ; pdwType
+        mov     QWORD PTR [rsp+40], rdi     ; pvData
+        mov     QWORD PTR [rsp+48], rbx     ; pcbData - now contains actual lenght of the string written to buffer
+        call    RegGetValueA
+
+        test    eax, eax                    ; 0 = success; nz = failure (system error code)
+        jnz     fail
+
+        lea     rax, boardBuffer            ; Return pointer to display version string in RAX
+        mov     r8d, boardLength
+
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+
+fail:
+        lea     rax, unknown
+        mov     r8d, LENGTHOF unknown
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+GetBoardProduct ENDP
+
+; Return BIOS values from registery in RAX; byte lengths in R8D
+GetBIOSVendor PROC
+        push    rbx
+        push    rdi
+        sub     rsp, 56                     ; Shadow space + 3 stack args
+
+        mov     biosLength, SIZEOF biosBuffer ; Inform RegGetValueA the size of the buffer
+        lea     rdi, biosBuffer
+        lea     rbx, biosLength
+
+        mov     rcx, HKEY_LOCAL_MACHINE     ; hkey
+        lea     rdx, biosSubKey             ; lpSubKey
+        lea     r8, biosVendor              ; lpValue
+        mov     r9, RRF_RT_REG_SZ           ; dwFlags
+        mov     QWORD PTR [rsp+32], 0       ; pdwType
+        mov     QWORD PTR [rsp+40], rdi     ; pvData
+        mov     QWORD PTR [rsp+48], rbx     ; pcbData - now contains actual lenght of the string written to buffer
+        call    RegGetValueA
+
+        test    eax, eax                    ; 0 = success; nz = failure (system error code)
+        jnz     fail
+
+        lea     rax, biosBuffer             ; Return pointer to display version string in RAX
+        mov     r8d, biosLength
+
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+
+fail:
+        lea     rax, unknown
+        mov     r8d, LENGTHOF unknown
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+GetBIOSVendor ENDP
+
+GetBIOSVersion PROC
+        push    rbx
+        push    rdi
+        sub     rsp, 56                     ; Shadow space + 3 stack args
+
+        mov     biosLength, SIZEOF biosBuffer ; Inform RegGetValueA the size of the buffer
+        lea     rdi, biosBuffer
+        lea     rbx, biosLength
+
+        mov     rcx, HKEY_LOCAL_MACHINE     ; hkey
+        lea     rdx, biosSubKey             ; lpSubKey
+        lea     r8, biosVersion             ; lpValue
+        mov     r9, RRF_RT_REG_SZ           ; dwFlags
+        mov     QWORD PTR [rsp+32], 0       ; pdwType
+        mov     QWORD PTR [rsp+40], rdi     ; pvData
+        mov     QWORD PTR [rsp+48], rbx     ; pcbData - now contains actual lenght of the string written to buffer
+        call    RegGetValueA
+
+        test    eax, eax                    ; 0 = success; nz = failure (system error code)
+        jnz     fail
+
+        lea     rax, biosBuffer             ; Return pointer to display version string in RAX
+        mov     r8d, biosLength
+
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+
+fail:
+        lea     rax, unknown
+        mov     r8d, LENGTHOF unknown
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+GetBIOSVersion ENDP
+
+GetBIOSDate PROC
+        push    rbx
+        push    rdi
+        sub     rsp, 56                     ; Shadow space + 3 stack args
+
+        mov     biosLength, SIZEOF biosBuffer ; Inform RegGetValueA the size of the buffer
+        lea     rdi, biosBuffer
+        lea     rbx, biosLength
+
+        mov     rcx, HKEY_LOCAL_MACHINE     ; hkey
+        lea     rdx, biosSubKey             ; lpSubKey
+        lea     r8, biosDate                ; lpValue
+        mov     r9, RRF_RT_REG_SZ           ; dwFlags
+        mov     QWORD PTR [rsp+32], 0       ; pdwType
+        mov     QWORD PTR [rsp+40], rdi     ; pvData
+        mov     QWORD PTR [rsp+48], rbx     ; pcbData - now contains actual lenght of the string written to buffer
+        call    RegGetValueA
+
+        test    eax, eax                    ; 0 = success; nz = failure (system error code)
+        jnz     fail
+
+        lea     rax, biosBuffer             ; Return pointer to display version string in RAX
+        mov     r8d, biosLength
+
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+
+fail:
+        lea     rax, unknown
+        mov     r8d, LENGTHOF unknown
+        add     rsp, 56
+        pop     rdi
+        pop     rbx
+        ret
+GetBIOSDate ENDP
+
+;=========================================
 ; Processor Functions
 ;=========================================
 
@@ -2090,12 +2336,16 @@ skip_adapter:
 
 print_adapter:
         call    SetTextColorYellow
+        StrOut  adapter_label, LENGTHOF adapter_label
+        call    SetTextColorBrightWhite
         inc     r13d                        ; Printed++
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description ; RAX = pointer to current adapter description string
         StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
+        StrOut  ipv4_label, LENGTHOF ipv4_label
         call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.IpAddressList
@@ -2124,11 +2374,15 @@ none_printed:
 
 print_loop_unconfigured:
         call    SetTextColorYellow
+        StrOut  adapter_label, LENGTHOF adapter_label
+        call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description
         StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
+        StrOut  ipv4_label, LENGTHOF ipv4_label
         call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.IpAddressList
@@ -2149,5 +2403,4 @@ done:
         pop     rbx
         ret
 PrintNetworkAdapters ENDP
-
         END
