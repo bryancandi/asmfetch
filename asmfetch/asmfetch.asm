@@ -44,6 +44,7 @@ ENDIF
 sysInf          SYSTEM_INFO <>
 msEx            MEMORYSTATUSEX <>
 osEx            RTL_OSVERSIONINFOEXW <>
+csbi            CONSOLE_SCREEN_BUFFER_INFO <>
 ; Operating system function initialized variables
 compNameBuf     BYTE    MaxBuf DUP (0)
 compNameSize    DWORD   MaxBuf
@@ -60,6 +61,8 @@ stdout          QWORD   ?                   ; Handle to standard output device
 nbwr            DWORD   ?                   ; Number of bytes (characters) actually written
 nbrd            DWORD   ?                   ; Number of bytes (characters) actually read
 hHeap           QWORD   ?                   ; Heap handle from GetProcessHeap
+wattrib         WORD    0                   ; Store wAttributes value from GetConsoleScreenBufferInfo function
+pids            DWORD   2 DUP (0)           ; Store PIDS returned by GetConsoleProcessList function
 ; Operating system function variables
 productType     DWORD   ?                   ; Store return value from GetProductInfo function
 ; Uptime function variables
@@ -71,6 +74,11 @@ timebuf         BYTE    MaxBuf DUP (?)      ; Uptime string buffer
 ; Processor function variables
 cpubuf          DWORD   MaxBuf DUP (?)      ; CPU strings buffer
 ; Memory function variables
+total_phys      QWORD   0                   ; Store ullTotalPhys
+avail_phys      QWORD   0                   ; Store ullAvailPhys
+total_page      QWORD   0                   ; Store ullTotalPageFile
+avail_page      QWORD   0                   ; Store ullAvailPageFile
+mem_load_val    DWORD   0                   ; Store dwMemoryLoad
 gibi_whole      QWORD   ?                   ; Store whole portion of RAM size
 gibi_fract      QWORD   ?                   ; Store fractional portion of RAM size
 membuf          BYTE    MaxBuf DUP (?)      ; Memory data buffer
@@ -91,9 +99,10 @@ readbuf         BYTE    MaxBuf DUP (?)      ; Buffer for ReadConsoleA
         .CONST
 ; Header strings
 header_line     BYTE    "----------------------------------------", 0Dh, 0Ah
+header_os       BYTE    0Dh, 0Ah, "Operating System", 0Dh, 0Ah
+header_board    BYTE    0Dh, 0Ah, "Board", 0Dh, 0Ah
 header_proc     BYTE    0Dh, 0Ah, "Processor", 0Dh, 0Ah
 header_mem      BYTE    0Dh, 0Ah, "Memory", 0Dh, 0Ah
-header_os       BYTE    0Dh, 0Ah, "Operating System", 0Dh, 0Ah
 header_disks    BYTE    0Dh, 0Ah, "Storage", 0Dh, 0Ah
 header_network  BYTE    0Dh, 0Ah, "Network", 0Dh, 0Ah
 ; Operating system function strings
@@ -223,10 +232,11 @@ cpu_ia64        BYTE    "Intel Itanium"
 ; Memory function strings
 mem_total       BYTE    "Total        : "
 mem_avail       BYTE    "Available    : "
+mem_phys        BYTE    "Physical     : "
+mem_commit      BYTE    "Commit       : "
 mem_load        BYTE    "Load         : "
 ; Disks function strings
-disk_total      BYTE    "  Total      : "
-disk_avail      BYTE    "  Available  : "
+disk_letter_pad BYTE    "          : "
 ; Network function strings
 net_not_found   BYTE    "No configured network adapters found", 0Dh, 0Ah
 ; Formatting and utility strings
@@ -236,6 +246,7 @@ not_avail       BYTE    "Not available"
 kib_label       BYTE    " KiB"
 mib_label       BYTE    " MiB"
 gib_label       BYTE    " GiB"
+avail_label     BYTE    " available"
 decimal_pt      BYTE    "."
 percent_sn      BYTE    "%"
 space           BYTE    " "
@@ -273,26 +284,43 @@ start   PROC                                ; Program entry procedure / start
         je      exit
         mov     [stdout], rax               ; Store the handle for console output
 
+        ; Save Console attributes to restore default terminal colors after program execution finishes.
+        mov     rcx, [stdout]
+        lea     rdx, csbi
+        call    GetConsoleScreenBufferInfo
+        movzx   eax, csbi.wAttributes
+        mov     wattrib, ax
+
         ; Operating System:
+        call    SetTextColorCyan
         StrOut  header_os, LENGTHOF header_os
+        call    SetTextColorGray
         StrOut  header_line, LENGTHOF header_line
 
+        call    SetTextColorYellow
         StrOut  os_version, LENGTHOF os_version
+        call    SetTextColorBrightWhite
         call    GetWinVer
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  os_edition, LENGTHOF os_edition
+        call    SetTextColorBrightWhite
         call    GetWinEdition
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  os_display, LENGTHOF os_display
+        call    SetTextColorBrightWhite
         call    GetWinDisplayVersion
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  os_build, LENGTHOF os_build
+        call    SetTextColorBrightWhite
         call    GetWinBuild
         mov     rcx, rax
         lea     rdx, tmpbuf
@@ -308,33 +336,45 @@ start   PROC                                ; Program entry procedure / start
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  comp_name, LENGTHOF comp_name
+        call    SetTextColorBrightWhite
         call    GetComputerNameStr
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
         ; Uptime:
+        call    SetTextColorYellow
         StrOut  uptime, LENGTHOF uptime
+        call    SetTextColorBrightWhite
         call    PrintFormatUptime
         StrOut  newln, LENGTHOF newln
 
         ; Processor section:
+        call    SetTextColorCyan
         StrOut  header_proc, LENGTHOF header_proc
+        call    SetTextColorGray
         StrOut  header_line, LENGTHOF header_line
 
+        call    SetTextColorYellow
         StrOut  cpu_vendor, LENGTHOF cpu_vendor
+        call    SetTextColorBrightWhite
         lea     rcx, cpubuf
         call    GetCpuVend
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  cpu_name, LENGTHOF cpu_name
+        call    SetTextColorBrightWhite
         lea     rcx, cpubuf
         call    GetCpuBrand
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  cpu_cores, LENGTHOF cpu_cores
+        call    SetTextColorBrightWhite
         call    GetCpuCores
         mov     rcx, rax
         lea     rdx, cpubuf
@@ -343,20 +383,30 @@ start   PROC                                ; Program entry procedure / start
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  cpu_arch, LENGTHOF cpu_arch
+        call    SetTextColorBrightWhite
         call    GetCpuArch
         StrOut  rax, r8d
         StrOut  newln, LENGTHOF newln
 
         ; Memory section:
+        call    SetTextColorCyan
         StrOut  header_mem, LENGTHOF header_mem
+        call    SetTextColorGray
         StrOut  header_line, LENGTHOF header_line
 
-        StrOut  mem_total, LENGTHOF mem_total
+        call    SetTextColorYellow
+        StrOut  mem_phys, LENGTHOF mem_phys
+        call    SetTextColorBrightWhite
         call    GetMemory
-        mov     r12, rdx                    ; Save free memory QWORD for later use
-        mov     r13d, r8d                   ; Save memory load DWORD for later use
-        mov     rcx, rax                    ; Move return value from GetMemory into RCX for Byte2GiB
+        mov     total_phys, rax             ; Save all memory values from GetMemory call
+        mov     avail_phys, rdx
+        mov     mem_load_val, r8d
+        mov     total_page, r9
+        mov     avail_page, r10
+
+        mov     rcx, total_phys             ; Load value of total physical memory
         lea     rdx, gibi_whole             ; Pointer to buffer to store whole portion of GiB
         lea     r8, gibi_fract              ; Pointer to buffer to store decimal portion of GiB
         call    Byte2GiB
@@ -374,10 +424,10 @@ start   PROC                                ; Program entry procedure / start
         call    Int2Str
         StrOut  rax, r8d
         StrOut  gib_label, LENGTHOF gib_label
-        StrOut  newln, LENGTHOF newln
+        StrOut  space, LENGTHOF space
+        StrOut  l_paren, LENGTHOF l_paren
 
-        StrOut  mem_avail, LENGTHOF mem_avail
-        mov     rcx, r12                    ; Load previously saved free memory QWORD
+        mov     rcx, avail_phys             ; Load value of available physical memory
         lea     rdx, gibi_whole
         lea     r8, gibi_fract
         call    Byte2GiB
@@ -395,10 +445,14 @@ start   PROC                                ; Program entry procedure / start
         call    Int2Str
         StrOut  rax, r8d
         StrOut  gib_label, LENGTHOF gib_label
+        StrOut  avail_label, LENGTHOF avail_label
+        StrOut  r_paren, LENGTHOF r_paren
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
         StrOut  mem_load, LENGTHOF mem_load
-        mov     ecx, r13d                   ; Load memory load DWORD
+        call    SetTextColorBrightWhite
+        mov     ecx, mem_load_val           ; Load value of memory load percentage
         lea     rdx, membuf
         mov     r8, MaxBuf
         call    Int2Str
@@ -406,14 +460,66 @@ start   PROC                                ; Program entry procedure / start
         StrOut  percent_sn, LENGTHOF percent_sn
         StrOut  newln, LENGTHOF newln
 
+        call    SetTextColorYellow
+        StrOut  mem_commit, LENGTHOF mem_commit
+        call    SetTextColorBrightWhite
+        mov     rcx, total_page             ; Load value of commit total
+        lea     rdx, gibi_whole             ; Pointer to buffer to store whole portion of GiB
+        lea     r8, gibi_fract              ; Pointer to buffer to store decimal portion of GiB
+        call    Byte2GiB
+        mov     rax, [gibi_whole]
+        mov     rcx, rax
+        lea     rdx, membuf
+        mov     r8, MaxBuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  decimal_pt, LENGTHOF decimal_pt
+        mov     rax, [gibi_fract]
+        mov     rcx, rax
+        lea     rdx, membuf
+        mov     r8, MaxBuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  gib_label, LENGTHOF gib_label
+        StrOut  space, LENGTHOF space
+        StrOut  l_paren, LENGTHOF l_paren
+
+        mov     rcx, avail_page             ; Load value of commit available
+        lea     rdx, gibi_whole
+        lea     r8, gibi_fract
+        call    Byte2GiB
+        mov     rax, [gibi_whole]
+        mov     rcx, rax
+        lea     rdx, membuf
+        mov     r8, MaxBuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  decimal_pt, LENGTHOF decimal_pt
+        mov     rax, [gibi_fract]
+        mov     rcx, rax
+        lea     rdx, membuf
+        mov     r8, MaxBuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  gib_label, LENGTHOF gib_label
+        StrOut  avail_label, LENGTHOF avail_label
+        StrOut  r_paren, LENGTHOF r_paren
+        StrOut  newln, LENGTHOF newln
+
         ; Disks section:
+        call    SetTextColorCyan
         StrOut  header_disks, LENGTHOF header_disks
+        call    SetTextColorGray
         StrOut  header_line, LENGTHOF header_line
+        call    SetTextColorBrightWhite
         call    PrintDisks
 
         ; Network section:
+        call    SetTextColorCyan
         StrOut  header_network, LENGTHOF header_network
+        call    SetTextColorGray
         StrOut  header_line, LENGTHOF header_line
+        call    SetTextColorBrightWhite
         call    GetNetworkAdapters
         test    eax, eax
         jz      skip_network_print          ; GetNetworkAdapters failed
@@ -430,10 +536,19 @@ skip_network_print:
         StrOut  net_not_found, LENGTHOF net_not_found
 
 done:
-       ;StrOut  dblsp, LENGTHOF dblsp
-        StrOut  newln, LENGTHOF newln
-        StrOut  exitPrompt, LENGTHOF exitPrompt
+        ; Reset terminal color attributes:
+        mov     rcx, [stdout]
+        movzx   edx, wattrib
+        call    SetConsoleTextAttribute
 
+        StrOut  newln, LENGTHOF newln
+
+        ; Pause before exit only if not launched from the terminal (double-click):
+        call    IsDoubleClicked
+        test    eax, eax
+        jz      exit
+
+        StrOut  exitPrompt, LENGTHOF exitPrompt
         mov     rcx, [stdin]
         lea     rdx, readbuf
         mov     r8, MaxBuf
@@ -550,6 +665,93 @@ ConvertToDHMS PROC
 
         ret
 ConvertToDHMS ENDP
+
+; Check if the process was launched from the terminal, or from a double-click.
+; Returns 1 in EAX if double-clicked, otherwise 0
+
+IsDoubleClicked PROC
+        sub     rsp, 40                     ; Shadow space
+        lea     rcx, pids                   ; lpdwProcessList
+        mov     edx, 2                      ; dwProcessCount
+        call    GetConsoleProcessList
+        add     rsp, 40
+
+        cmp     eax, 1
+        sete    al                          ; AL = 1 if double-clicked, 0 if from terminal
+        movzx   eax, al
+        ret
+IsDoubleClicked ENDP
+
+; Set text foreground color to Cyan.
+SetTextColorCyan PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_GREEN
+        or      edx, FOREGROUND_BLUE
+        or      edx, FOREGROUND_INTENSITY
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorCyan ENDP
+
+; Set text foreground color to Gray.
+SetTextColorGray PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_INTENSITY
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorGray ENDP
+
+; Set text foreground color to Light Gray/White.
+SetTextColorLtGray PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_BLUE
+        or      edx, FOREGROUND_GREEN
+        or      edx, FOREGROUND_RED
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorLtGray ENDP
+
+; Set text foreground color to Yellow.
+SetTextColorYellow PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_GREEN
+        or      edx, FOREGROUND_RED
+        or      edx, FOREGROUND_INTENSITY
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorYellow ENDP
+
+; Set text foreground color to Magenta.
+SetTextColorMagenta PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_BLUE
+        or      edx, FOREGROUND_RED
+        ;or      edx, FOREGROUND_INTENSITY
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorMagenta ENDP
+
+; Set text foreground color to Bright White.
+SetTextColorBrightWhite PROC
+        sub     rsp, 40
+        mov     rcx, [stdout]
+        mov     edx, FOREGROUND_BLUE
+        or      edx, FOREGROUND_GREEN
+        or      edx, FOREGROUND_RED
+        or      edx, FOREGROUND_INTENSITY
+        call    SetConsoleTextAttribute
+        add     rsp, 40
+        ret
+SetTextColorBrightWhite ENDP
 
 ;=========================================
 ; Operating System Functions
@@ -1610,6 +1812,8 @@ GetCpuVend ENDP
 ; Returns: RAX = size of total physical memory in bytes (QWORD)
 ;          RDX = size of available physical memory in bytes (QWORD)
 ;          R8D = memory load percentage (DWORD)
+;          R9  = size of system commit charge limit in bytes (QWORD)
+;          R10 = commit charge minus the current commit in bytes (QWORD)
 GetMemory PROC
         sub     rsp, 40                     ; Shadow space
 
@@ -1623,6 +1827,8 @@ GetMemory PROC
         mov     rax, msEx.ullTotalPhys      ; Load QWORD from struct (total RAM)
         mov     rdx, msEx.ullAvailPhys      ; Load QWORD from struct (available RAM)
         mov     r8d, msEx.dwMemoryLoad      ; Load DWORD from struct (memory load percentage)
+        mov     r9, msEx.ullTotalPageFile   ; Load QWORD from struct (commit charge limit)
+        mov     r10, msEx.ullAvailPageFile  ; Load QWORD from struct (commit limit minus current commit charge)
         jmp     done
 
 fail:
@@ -1673,8 +1879,12 @@ drive_loop:
         dec     rbx
         jmp     @b
 @@:
+        push    r8
+        call    SetTextColorYellow
+        pop     r8
         StrOut  currentdrive, r8d
-        StrOut  newln, LENGTHOF newln
+        StrOut  disk_letter_pad, LENGTHOF disk_letter_pad
+        call    SetTextColorBrightWhite
 
         lea     rcx, currentdrive
         mov     rdx, 0
@@ -1685,7 +1895,7 @@ drive_loop:
         test    eax, eax
         jz      fail
 
-        StrOut  disk_total, LENGTHOF disk_total
+        ;StrOut  disk_total, LENGTHOF disk_total
 
         mov     rcx, [disktotalbytes]
         mov     r10, GIBIBYTE
@@ -1731,8 +1941,8 @@ bytes_t:
         StrOut  rax, r8d
 
 available:
-        StrOut  newln, LENGTHOF newln
-        StrOut  disk_avail, LENGTHOF disk_avail
+        StrOut  space, LENGTHOF space
+        StrOut  l_paren, LENGTHOF l_paren
 
         mov     rcx, [diskfreebytes]
         mov     r10, GIBIBYTE
@@ -1778,6 +1988,8 @@ bytes_f:
         StrOut  rax, r8d
 
 continue:
+        StrOut  avail_label, LENGTHOF avail_label
+        StrOut  r_paren, LENGTHOF r_paren
         StrOut  newln, LENGTHOF newln
 
         ; Defensive clear: currentdrive printed via r8d length, but guard against future code using LENGTHOF
@@ -1877,13 +2089,14 @@ skip_adapter:
         jmp     next_adapter                ; Jump to the next adapter
 
 print_adapter:
+        call    SetTextColorYellow
         inc     r13d                        ; Printed++
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description ; RAX = pointer to current adapter description string
         StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
         StrOut  newln, LENGTHOF newln
 
-        StrOut  space_dbl, LENGTHOF space_dbl ; Indent IP address 2 spaces
+        call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.IpAddressList
         lea     rax, [rax].IP_ADDR_STRING.IpAddress
@@ -1910,12 +2123,13 @@ none_printed:
         jmp     print_loop_unconfigured     ; Yes, let's print the unconfigured adapter list
 
 print_loop_unconfigured:
+        call    SetTextColorYellow
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description
         StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
         StrOut  newln, LENGTHOF newln
 
-        StrOut  space_dbl, LENGTHOF space_dbl
+        call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.IpAddressList
         lea     rax, [rax].IP_ADDR_STRING.IpAddress

@@ -10,7 +10,7 @@
   <Identity
     Name="BryanCandiliere.asmfetch"
     Publisher="CN=ADEFCEEB-3530-4AE3-94F1-1D97F2B16F17"
-    Version="0.5.2.0" />
+    Version="0.6.0.0" />
 
   <Properties>
     <DisplayName>AsmFetch</DisplayName>
@@ -33,7 +33,7 @@
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
         DisplayName="AsmFetch"
-        Description="AsmFetch is a lightweight command-line system information utility for 64-bit Windows, written in pure x86-64 assembly language with zero external runtime dependencies. It has a minimal footprint and displays key details about your operating system and hardware directly in the console."
+        Description="AsmFetch is a fast, lightweight command-line system information utility for 64-bit Windows, written in pure x86-64 assembly language (MASM). With zero runtime overhead, it launches and prints key operating system and hardware details in the console almost instantaneously."
         BackgroundColor="transparent"
         Square150x150Logo="Images\Square150x150Logo.png"
         Square44x44Logo="Images\Square44x44Logo.png">

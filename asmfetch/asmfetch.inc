@@ -33,6 +33,9 @@ RegGetValueA            PROTO hkey:QWORD, lpSubKey:PTR BYTE, lpValue:PTR BYTE, d
 GetStdHandle            PROTO nStdHandle:DWORD
 WriteConsoleA           PROTO hConsoleOutput:QWORD, lpBuffer:PTR, nNumberOfCharsToWrite:DWORD, lpNumberOfCharsWritten:PTR DWORD, lpReserved:PTR
 ReadConsoleA            PROTO hConsoleInput:QWORD, lpBuffer:PTR, nNumberOfCharsToRead:DWORD, lpNumberOfCharsRead:PTR DWORD, pInputControl:PTR
+SetConsoleTextAttribute PROTO hConsoleOutput:QWORD, wAttributes:DWORD ; WORD
+GetConsoleProcessList   PROTO lpdwProcessList:PTR DWORD, dwProcessList:DWORD
+GetConsoleScreenBufferInfo PROTO hConsoleOutput:QWORD
 
 ; System Information
 GetAdaptersInfo         PROTO AdapterInfo:QWORD, SizePointer:QWORD
@@ -57,6 +60,24 @@ RRF_RT_REG_SZ                   EQU 2h
 RRF_RT_REG_DWORD                EQU 10h
 ERROR_BUFFER_OVERFLOW           EQU 6Fh
 
+; From WINCON.H
+; Console Screen Buffer attribute flags
+FOREGROUND_BLUE                 EQU 0001h
+FOREGROUND_GREEN                EQU 0002h
+FOREGROUND_RED                  EQU 0004h
+FOREGROUND_INTENSITY            EQU 0008h
+BACKGROUND_BLUE                 EQU 0010h
+BACKGROUND_GREEN                EQU 0020h
+BACKGROUND_RED                  EQU 0040h
+BACKGROUND_INTENSITY            EQU 0080h
+COMMON_LVB_LEADING_BYTE         EQU 0100h
+COMMON_LVB_TRAILING_BYTE        EQU 0200h
+COMMON_LVB_GRID_HORIZONTAL      EQU 0400h
+COMMON_LVB_GRID_LVERTICAL       EQU 0800h
+COMMON_LVB_GRID_RVERTICAL       EQU 1000h
+COMMON_LVB_REVERSE_VIDEO        EQU 4000h
+COMMON_LVB_UNDERSCORE           EQU 8000h
+
 ; IP_ADAPTER_INFO limits 
 MAX_ADAPTER_ADDRESS_LENGTH      EQU 8
 MAX_ADAPTER_DESCRIPTION_LENGTH  EQU 128
@@ -74,6 +95,27 @@ MaxBuf                          EQU 256
 ;----------------------------------------------------------------------------
 ; Structure Definitions
 ;----------------------------------------------------------------------------
+
+; Structures populated by GetConsoleScreenBufferInfo.
+COORD STRUCT
+    X WORD ?
+    Y WORD ?
+COORD ENDS
+
+SMALL_RECT STRUCT
+    Left    WORD ?
+    Top     WORD ?
+    Right   WORD ?
+    Bottom  WORD ?
+SMALL_RECT ENDS
+
+CONSOLE_SCREEN_BUFFER_INFO STRUCT
+    dwSize              COORD <>
+    dwCursorPosition    COORD <>
+    wAttributes         WORD ?
+    srWindow            SMALL_RECT <>
+    dwMaximumWindowSize COORD <>
+CONSOLE_SCREEN_BUFFER_INFO ENDS
 
 ; Structure used by GetNativeSystemInfo.
 SYSTEM_INFO STRUCT
