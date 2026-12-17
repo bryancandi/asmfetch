@@ -61,8 +61,8 @@ stdout          QWORD   ?                   ; Handle to standard output device
 nbwr            DWORD   ?                   ; Number of bytes (characters) actually written
 nbrd            DWORD   ?                   ; Number of bytes (characters) actually read
 hHeap           QWORD   ?                   ; Heap handle from GetProcessHeap
-wattrib         WORD    0                   ; Store wAttributes value from GetConsoleScreenBufferInfo function
-pids            DWORD   2 DUP (0)           ; Store PIDS returned by GetConsoleProcessList function
+wattrib         WORD    ?                   ; Store wAttributes value from GetConsoleScreenBufferInfo function
+pids            DWORD   2 DUP (?)           ; Store PIDS returned by GetConsoleProcessList function
 ; Operating system function variables
 productType     DWORD   ?                   ; Store return value from GetProductInfo function
 ; Uptime function variables
@@ -74,11 +74,11 @@ timebuf         BYTE    MaxBuf DUP (?)      ; Uptime string buffer
 ; Processor function variables
 cpubuf          DWORD   MaxBuf DUP (?)      ; CPU strings buffer
 ; Memory function variables
-total_phys      QWORD   0                   ; Store ullTotalPhys
-avail_phys      QWORD   0                   ; Store ullAvailPhys
-total_page      QWORD   0                   ; Store ullTotalPageFile
-avail_page      QWORD   0                   ; Store ullAvailPageFile
-mem_load_val    DWORD   0                   ; Store dwMemoryLoad
+total_phys      QWORD   ?                   ; Store ullTotalPhys
+avail_phys      QWORD   ?                   ; Store ullAvailPhys
+total_page      QWORD   ?                   ; Store ullTotalPageFile
+avail_page      QWORD   ?                   ; Store ullAvailPageFile
+mem_load_val    DWORD   ?                   ; Store dwMemoryLoad
 gibi_whole      QWORD   ?                   ; Store whole portion of RAM size
 gibi_fract      QWORD   ?                   ; Store fractional portion of RAM size
 membuf          BYTE    MaxBuf DUP (?)      ; Memory data buffer
@@ -237,6 +237,29 @@ cpu_x64         BYTE    "x86_64"
 cpu_arm         BYTE    "ARM"
 cpu_arm64       BYTE    "ARM64"
 cpu_ia64        BYTE    "Intel Itanium"
+cpu_feat_inst   BYTE    "Features:    : "
+cpu_simd_inst   BYTE    "SIMD         : "
+cpu_ext_inst    BYTE    "Extended     : "
+cpu_inst_fpu    BYTE    "FPU "
+cpu_inst_mmx    BYTE    "MMX "
+cpu_inst_sse    BYTE    "SSE "
+cpu_inst_sse2   BYTE    "SSE2 "
+cpu_inst_sse3   BYTE    "SSE3 "
+cpu_inst_ssse3  BYTE    "SSSE3 "
+cpu_inst_fma    BYTE    "FMA "
+cpu_inst_sse4_1 BYTE    "SSE4.1 "
+cpu_inst_sse4_2 BYTE    "SSE4.2 "
+cpu_inst_popcnt BYTE    "POPCNT "
+cpu_inst_aes    BYTE    "AES "
+cpu_inst_avx    BYTE    "AVX "
+cpu_inst_bmi1   BYTE    "BMI1 "
+cpu_inst_bmi2   BYTE    "BMI2 "
+cpu_inst_avx2   BYTE    "AVX2 "
+cpu_inst_avx512 BYTE    "AVX-512F "
+cpu_inst_rdrand BYTE    "RDRAND "
+cpu_inst_rdseed BYTE    "RDSEED "
+cpu_inst_sha    BYTE    "SHA "
+cpu_inst_apx    BYTE    "APX "
 ; Memory function strings
 mem_phys        BYTE    "Physical     : "
 mem_commit      BYTE    "Commit       : "
@@ -251,6 +274,7 @@ net_not_found   BYTE    "No configured network adapters found", 0Dh, 0Ah
 unknown         BYTE    "unknown"
 error_msg       BYTE    "error"
 not_avail       BYTE    "Not available"
+not_avail_na    BYTE    "n/a"
 kib_label       BYTE    " KiB"
 mib_label       BYTE    " MiB"
 gib_label       BYTE    " GiB"
@@ -437,6 +461,9 @@ start   PROC                                ; Program entry procedure / start
         call    SetTextColorBrightWhite
         call    GetCpuArch
         StrOut  rax, r8d
+        StrOut  newln, LENGTHOF newln
+
+        call    PrintCpuFeatureFlags
         StrOut  newln, LENGTHOF newln
 
         ; Memory section:
@@ -2050,6 +2077,175 @@ GetCpuVend PROC
         pop     rbx
         ret
 GetCpuVend ENDP
+
+; Print supported CPU feature flags and labels.
+PrintCpuFeatureFlags PROC
+        LOCAL   maxLeaf:DWORD,
+                featFlags_ecx:DWORD,
+                featFlags_edx:DWORD,
+                extFlags:DWORD,
+                maxSub7:DWORD,
+                subFlags:DWORD
+
+        push    rbx
+        sub     rsp, 32
+
+        xor     eax, eax                    ; EAX = 0: return highest supported CPUID leaf in EAX
+        cpuid
+        mov     maxLeaf, eax
+
+        mov     eax, 01h                    ; EAX = 01h: return feature flags in ECX and EDX
+        cpuid
+        mov     featFlags_ecx, ecx
+        mov     featFlags_edx, edx
+        jmp     print_feat_flags
+
+leaf_7:
+        cmp     maxLeaf, 07h                ; Check if CPU supports leaf 07h (extended features)
+        jb      done                        ; Skip if maxLeaf is below 07h
+        
+        mov     eax, 07h                    ; EAX = 07h and ECX = 0: return extended feature flags in EBX
+        xor     ecx, ecx
+        cpuid
+        mov     extFlags, ebx
+        mov     maxSub7, eax                ; EAX = maximum subleaf of leaf 07h (need at least 1 for APX check)
+        jmp     print_leaf_7_flags
+
+leaf_7_sub_1:
+        cmp     maxSub7, 01h
+        jb      done                        ; Skip if maxSub7 is below 01h
+
+        mov     eax, 07h                    ; EAX = 07h and ECX = 01h: return leaf 7, subleaf 1 feature flags in EDX
+        mov     ecx, 01h
+        cpuid
+        mov     subFlags, edx
+        jmp     print_leaf_7_sub_1_flags
+
+done:
+        add     rsp, 32
+        pop     rbx
+        ret
+
+print_feat_flags:
+        call    SetTextColorYellow
+        StrOut  cpu_feat_inst, LENGTHOF cpu_feat_inst
+        call    SetTextColorBrightWhite
+        xor     ebx, ebx                    ; Counter
+
+        bt      featFlags_edx, 0            ; FPU
+        jnc     @F
+        StrOut  cpu_inst_fpu, LENGTHOF cpu_inst_fpu
+        inc     ebx
+@@:     bt      featFlags_ecx, 23           ; POPCNT
+        jnc     @F
+        StrOut  cpu_inst_popcnt, LENGTHOF cpu_inst_popcnt
+        inc     ebx
+@@:     bt      featFlags_ecx, 25           ; AES
+        jnc     @F
+        StrOut  cpu_inst_aes, LENGTHOF cpu_inst_aes
+        inc     ebx
+@@:     bt      featFlags_ecx, 30           ; RDRAND
+        jnc     @F
+        StrOut  cpu_inst_rdrand, LENGTHOF cpu_inst_rdrand
+        inc     ebx
+
+@@:     cmp     ebx, 0
+        ja      @F
+        StrOut  not_avail_na, LENGTHOF not_avail_na
+
+@@:     call    SetTextColorYellow
+        StrOut  newln, LENGTHOF newln
+        StrOut  cpu_simd_inst, LENGTHOF cpu_simd_inst
+        call    SetTextColorBrightWhite
+        xor     ebx, ebx                    ; Counter
+
+        bt      featFlags_edx, 23           ; MMX
+        jnc     @F
+        StrOut  cpu_inst_mmx, LENGTHOF cpu_inst_mmx
+        inc     ebx
+@@:     bt      featFlags_edx, 25           ; SSE
+        jnc     @F
+        StrOut  cpu_inst_sse, LENGTHOF cpu_inst_sse
+        inc     ebx
+@@:     bt      featFlags_edx, 26           ; SSE2
+        jnc     @F
+        StrOut  cpu_inst_sse2, LENGTHOF cpu_inst_sse2
+        inc     ebx
+@@:     bt      featFlags_ecx, 0            ; SSE3
+        jnc     @F
+        StrOut  cpu_inst_sse3, LENGTHOF cpu_inst_sse3
+        inc     ebx
+@@:     bt      featFlags_ecx, 9            ; SSSE3
+        jnc     @F
+        StrOut  cpu_inst_ssse3, LENGTHOF cpu_inst_ssse3
+        inc     ebx
+@@:     bt      featFlags_ecx, 19           ; SSE4.1
+        jnc     @F
+        StrOut  cpu_inst_sse4_1, LENGTHOF cpu_inst_sse4_1
+        inc     ebx
+@@:     bt      featFlags_ecx, 20           ; SSE4.2
+        jnc     @F
+        StrOut  cpu_inst_sse4_2, LENGTHOF cpu_inst_sse4_2
+        inc     ebx
+@@:     bt      featFlags_ecx, 28           ; AVX
+        jnc     @F
+        StrOut  cpu_inst_avx, LENGTHOF cpu_inst_avx
+        inc     ebx
+@@:     bt      featFlags_ecx, 12           ; FMA
+        jnc     @F
+        StrOut  cpu_inst_fma, LENGTHOF cpu_inst_fma
+        inc     ebx
+
+@@:     cmp     ebx, 0
+        ja      @F
+        StrOut  not_avail_na, LENGTHOF not_avail_na
+        
+@@:     jmp     leaf_7
+
+print_leaf_7_flags:
+        StrOut  newln, LENGTHOF newln
+        call    SetTextColorYellow
+        StrOut  cpu_ext_inst, LENGTHOF cpu_ext_inst
+        call    SetTextColorBrightWhite
+        xor     ebx, ebx                    ; Counter
+
+        bt      extFlags, 5                 ; AVX2
+        jnc     @F
+        StrOut  cpu_inst_avx2, LENGTHOF cpu_inst_avx2
+        inc     ebx
+@@:     bt      extFlags, 16                ; AVX-512F
+        jnc     @F
+        StrOut  cpu_inst_avx512, LENGTHOF cpu_inst_avx512
+        inc     ebx
+@@:     bt      extFlags, 3                 ; BMI1
+        jnc     @F
+        StrOut  cpu_inst_bmi1, LENGTHOF cpu_inst_bmi1
+        inc     ebx
+@@:     bt      extFlags, 8                 ; BMI2
+        jnc     @F
+        StrOut  cpu_inst_bmi2, LENGTHOF cpu_inst_bmi2
+        inc     ebx
+@@:     bt      extFlags, 18                ; RDSEED
+        jnc     @F
+        StrOut  cpu_inst_rdseed, LENGTHOF cpu_inst_rdseed
+        inc     ebx
+@@:     bt      extFlags, 29                ; SHA
+        jnc     @F
+        StrOut  cpu_inst_sha, LENGTHOF cpu_inst_sha
+        inc     ebx
+
+@@:     cmp     ebx, 0
+        ja      @F
+        StrOut  not_avail_na, LENGTHOF not_avail_na
+
+@@:     jmp     leaf_7_sub_1
+
+print_leaf_7_sub_1_flags:
+        bt      subFlags, 21                ; APX
+        jnc     @F
+        StrOut  cpu_inst_apx, LENGTHOF cpu_inst_apx
+@@:     jmp     done
+PrintCpuFeatureFlags ENDP
 
 ;=========================================
 ; Memory Functions
