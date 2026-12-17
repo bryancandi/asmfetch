@@ -102,7 +102,7 @@ readbuf         BYTE    MaxBuf DUP (?)      ; Buffer for ReadConsoleA
 
         .CONST
 ; Header strings
-header_line     BYTE    "----------------------------------------", 0Dh, 0Ah
+header_line     BYTE    "----------------------------------------------------------------", 0Dh, 0Ah
 header_os       BYTE    0Dh, 0Ah, "Operating System", 0Dh, 0Ah
 header_board    BYTE    0Dh, 0Ah, "Board", 0Dh, 0Ah
 header_proc     BYTE    0Dh, 0Ah, "Processor", 0Dh, 0Ah
@@ -237,7 +237,7 @@ cpu_x64         BYTE    "x86_64"
 cpu_arm         BYTE    "ARM"
 cpu_arm64       BYTE    "ARM64"
 cpu_ia64        BYTE    "Intel Itanium"
-cpu_feat_inst   BYTE    "Features:    : "
+cpu_feat_inst   BYTE    "Features     : "
 cpu_simd_inst   BYTE    "SIMD         : "
 cpu_ext_inst    BYTE    "Extended     : "
 cpu_inst_fpu    BYTE    "FPU "
@@ -274,7 +274,7 @@ net_not_found   BYTE    "No configured network adapters found", 0Dh, 0Ah
 unknown         BYTE    "unknown"
 error_msg       BYTE    "error"
 not_avail       BYTE    "Not available"
-not_avail_na    BYTE    "n/a"
+not_avail_na    BYTE    "n/a "
 kib_label       BYTE    " KiB"
 mib_label       BYTE    " MiB"
 gib_label       BYTE    " GiB"
@@ -464,7 +464,6 @@ start   PROC                                ; Program entry procedure / start
         StrOut  newln, LENGTHOF newln
 
         call    PrintCpuFeatureFlags
-        StrOut  newln, LENGTHOF newln
 
         ; Memory section:
         call    SetTextColorCyan
@@ -744,7 +743,6 @@ ConvertToDHMS ENDP
 
 ; Check if the process was launched from the terminal, or from a double-click.
 ; Returns 1 in EAX if double-clicked, otherwise 0
-
 IsDoubleClicked PROC
         sub     rsp, 40                     ; Shadow space
         lea     rcx, pids                   ; lpdwProcessList
@@ -1586,7 +1584,7 @@ GetComputerNameStr ENDP
 ; Print a formatted uptime string directly to the console when called.
 PrintFormatUptime PROC
         push    rdi
-        sub     rsp, 32                     ; Shadow space
+        sub     rsp, 48                     ; Shadow space
 
         call    GetTickCount64              ; RAX = uptime in milliseconds
         call    ConvertToDHMS               ; Convert milliseconds and store in 'days', 'hours', 'minutes', 'seconds'
@@ -1718,7 +1716,7 @@ single_second:
         StrOut  second_label, LENGTHOF second_label
 
 uptime_done:
-        add     rsp, 32
+        add     rsp, 48
         pop     rdi
         ret
 PrintFormatUptime ENDP
@@ -2088,7 +2086,7 @@ PrintCpuFeatureFlags PROC
                 subFlags:DWORD
 
         push    rbx
-        sub     rsp, 32
+        sub     rsp, 48
 
         xor     eax, eax                    ; EAX = 0: return highest supported CPUID leaf in EAX
         cpuid
@@ -2098,40 +2096,12 @@ PrintCpuFeatureFlags PROC
         cpuid
         mov     featFlags_ecx, ecx
         mov     featFlags_edx, edx
-        jmp     print_feat_flags
 
-leaf_7:
-        cmp     maxLeaf, 07h                ; Check if CPU supports leaf 07h (extended features)
-        jb      done                        ; Skip if maxLeaf is below 07h
-        
-        mov     eax, 07h                    ; EAX = 07h and ECX = 0: return extended feature flags in EBX
-        xor     ecx, ecx
-        cpuid
-        mov     extFlags, ebx
-        mov     maxSub7, eax                ; EAX = maximum subleaf of leaf 07h (need at least 1 for APX check)
-        jmp     print_leaf_7_flags
-
-leaf_7_sub_1:
-        cmp     maxSub7, 01h
-        jb      done                        ; Skip if maxSub7 is below 01h
-
-        mov     eax, 07h                    ; EAX = 07h and ECX = 01h: return leaf 7, subleaf 1 feature flags in EDX
-        mov     ecx, 01h
-        cpuid
-        mov     subFlags, edx
-        jmp     print_leaf_7_sub_1_flags
-
-done:
-        add     rsp, 32
-        pop     rbx
-        ret
-
-print_feat_flags:
+        ; Print "Features" and "SIMD" labels and flags:
         call    SetTextColorYellow
         StrOut  cpu_feat_inst, LENGTHOF cpu_feat_inst
         call    SetTextColorBrightWhite
         xor     ebx, ebx                    ; Counter
-
         bt      featFlags_edx, 0            ; FPU
         jnc     @F
         StrOut  cpu_inst_fpu, LENGTHOF cpu_inst_fpu
@@ -2148,17 +2118,14 @@ print_feat_flags:
         jnc     @F
         StrOut  cpu_inst_rdrand, LENGTHOF cpu_inst_rdrand
         inc     ebx
-
 @@:     cmp     ebx, 0
         ja      @F
         StrOut  not_avail_na, LENGTHOF not_avail_na
-
-@@:     call    SetTextColorYellow
-        StrOut  newln, LENGTHOF newln
+@@:     StrOut  newln, LENGTHOF newln
+        call    SetTextColorYellow
         StrOut  cpu_simd_inst, LENGTHOF cpu_simd_inst
         call    SetTextColorBrightWhite
         xor     ebx, ebx                    ; Counter
-
         bt      featFlags_edx, 23           ; MMX
         jnc     @F
         StrOut  cpu_inst_mmx, LENGTHOF cpu_inst_mmx
@@ -2195,20 +2162,25 @@ print_feat_flags:
         jnc     @F
         StrOut  cpu_inst_fma, LENGTHOF cpu_inst_fma
         inc     ebx
-
 @@:     cmp     ebx, 0
         ja      @F
         StrOut  not_avail_na, LENGTHOF not_avail_na
-        
-@@:     jmp     leaf_7
 
-print_leaf_7_flags:
+@@:     cmp     maxLeaf, 07h                ; Check if CPU supports leaf 07h (extended features)
+        jb      done                        ; Skip if maxLeaf is below 07h
+        
+        mov     eax, 07h                    ; EAX = 07h and ECX = 0: return extended feature flags in EBX
+        xor     ecx, ecx
+        cpuid
+        mov     extFlags, ebx
+        mov     maxSub7, eax                ; EAX = maximum subleaf of leaf 07h (need at least 1 for APX check)
+
+        ; Print "Extended" leaf 7 flags:
         StrOut  newln, LENGTHOF newln
         call    SetTextColorYellow
         StrOut  cpu_ext_inst, LENGTHOF cpu_ext_inst
         call    SetTextColorBrightWhite
         xor     ebx, ebx                    ; Counter
-
         bt      extFlags, 5                 ; AVX2
         jnc     @F
         StrOut  cpu_inst_avx2, LENGTHOF cpu_inst_avx2
@@ -2233,18 +2205,27 @@ print_leaf_7_flags:
         jnc     @F
         StrOut  cpu_inst_sha, LENGTHOF cpu_inst_sha
         inc     ebx
-
 @@:     cmp     ebx, 0
         ja      @F
         StrOut  not_avail_na, LENGTHOF not_avail_na
 
-@@:     jmp     leaf_7_sub_1
+@@:     cmp     maxSub7, 01h                ; Check if CPU supports leaf 07h, subleaf 01h (APX - Advanced Performance Extensions)
+        jb      done                        ; Skip if maxSub7 is below 01h
 
-print_leaf_7_sub_1_flags:
+        mov     eax, 07h                    ; EAX = 07h and ECX = 01h: return leaf 7, subleaf 1 feature flags in EDX
+        mov     ecx, 01h
+        cpuid
+        mov     subFlags, edx
+
+        ; Print "APX" flag if supported by the CPU
         bt      subFlags, 21                ; APX
-        jnc     @F
+        jnc     done
         StrOut  cpu_inst_apx, LENGTHOF cpu_inst_apx
-@@:     jmp     done
+
+done:   StrOut  newln, LENGTHOF newln
+        add     rsp, 48
+        pop     rbx
+        ret
 PrintCpuFeatureFlags ENDP
 
 ;=========================================
@@ -2291,7 +2272,7 @@ PrintDisks PROC
         push    rbx
         push    rsi
         push    rdi
-        sub     rsp, 32                     ; Shadow space
+        sub     rsp, 48                     ; Shadow space
 
         mov     rcx, LENGTHOF logicaldrives
         lea     rdx, logicaldrives
@@ -2448,7 +2429,7 @@ fail:                                       ; This may occur for unformatted dis
         StrOut  not_avail, LENGTHOF not_avail
         jmp     continue
 done:
-        add     rsp, 32
+        add     rsp, 48
         pop     rdi
         pop     rsi
         pop     rbx
@@ -2507,7 +2488,7 @@ PrintNetworkAdapters PROC
         push    rbx
         push    r12
         push    r13
-        sub     rsp, 32                     ; Shadow space
+        sub     rsp, 48                     ; Shadow space
 
         xor     r12d, r12d                  ; R12 = adapters without IP (skipped)
         xor     r13d, r13d                  ; R13 = configured adapters (printed)
@@ -2593,7 +2574,7 @@ print_loop_unconfigured:
         jmp     print_loop_unconfigured     ; Yes
 
 done:
-        add     rsp, 32
+        add     rsp, 48
         pop     r13
         pop     r12
         pop     rbx
