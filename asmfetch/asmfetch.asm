@@ -448,12 +448,19 @@ start   PROC                                ; Program entry procedure / start
         call    SetTextColorYellow
         StrOut  cpu_cores, LENGTHOF cpu_cores
         call    SetTextColorBrightWhite
-        call    GetCpuCores
-        mov     rcx, rax
+        mov     ecx, ALL_PROCESSOR_GROUPS   ; All processors in the system
+        call    GetActiveProcessorCount     ; Count value is returned in EAX
+        test    eax, eax                    ; 0 on failure
+        jnz     cores_print
+        StrOut  unknown, LENGTHOF unknown
+        jmp     cores_done
+cores_print:
+        mov     ecx, eax
         lea     rdx, cpubuf
         mov     r8, MaxBuf
         call    Int2Str
         StrOut  rax, r8d
+cores_done:
         StrOut  newln, LENGTHOF newln
 
         call    SetTextColorYellow
@@ -2023,36 +2030,6 @@ done:
         pop     rbx
         ret
 GetCpuBrand ENDP
-
-; Return CPU core count as an integer in EAX.
-GetCpuCores PROC
-        push    rbx
-
-        mov     eax, 0                      ; Load vendor string
-        cpuid
-        cmp     ebx, 'Auth'                 ; Check for the first part of "AuthenticAMD" in vendor string
-        je      amd_proc
-
-        ; Intel processor
-        mov     eax, 4
-        xor     ecx, ecx                    ; Sub-leaf: 0
-        cpuid
-        shr     eax, 26                     ; Shift bits 31:26 to bottom
-        inc     eax                         ; Core count in EAX
-        jmp     cores_done
-
-        ; AMD Processor
-amd_proc:
-        mov     eax, 80000008h
-        cpuid
-        and     ecx, 0FFh                   ; Mask bits 7:0
-        inc     ecx                         ; Core count in ECX
-        mov     eax, ecx                    ; Normalize: core count in EAX
-
-cores_done:
-        pop     rbx
-        ret
-GetCpuCores ENDP
 
 ; Get CPU vendor string and store it in a buffer.
 ; Returns: RAX = pointer to filled buffer

@@ -10,7 +10,7 @@
   <Identity
     Name="BryanCandiliere.asmfetch"
     Publisher="CN=ADEFCEEB-3530-4AE3-94F1-1D97F2B16F17"
-    Version="0.6.2.0" />
+    Version="0.6.3.0" />
 
   <Properties>
     <DisplayName>AsmFetch</DisplayName>

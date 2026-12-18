@@ -38,6 +38,7 @@ GetConsoleProcessList   PROTO lpdwProcessList:PTR DWORD, dwProcessList:DWORD
 GetConsoleScreenBufferInfo PROTO hConsoleOutput:QWORD
 
 ; System Information
+GetActiveProcessorCount PROTO GroupNumber:WORD
 GetAdaptersInfo         PROTO AdapterInfo:QWORD, SizePointer:QWORD
 GetComputerNameA        PROTO lpBuffer:PTR BYTE, nSize:PTR DWORD
 GetDiskFreeSpaceExA     PROTO lpDirectoryName:PTR BYTE, lpFreeBytesAvailableToCaller:PTR QWORD, lpTotalNumberOfBytes:PTR QWORD, lpTotalNumberOfFreeBytes:PTR QWORD
@@ -55,6 +56,7 @@ RtlGetVersion           PROTO lpVersionInformation:PTR RTL_OSVERSIONINFOEXW
 ; Win32 handles and flags
 STD_INPUT_HANDLE                EQU -10
 STD_OUTPUT_HANDLE               EQU -11
+ALL_PROCESSOR_GROUPS            EQU 0FFFFh
 HKEY_LOCAL_MACHINE              EQU 80000002h
 RRF_RT_REG_SZ                   EQU 2h
 RRF_RT_REG_DWORD                EQU 10h
