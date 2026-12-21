@@ -45,6 +45,8 @@ sysInf          SYSTEM_INFO <>
 msEx            MEMORYSTATUSEX <>
 osEx            RTL_OSVERSIONINFOEXW <>
 csbi            CONSOLE_SCREEN_BUFFER_INFO <>
+devMode         DEVMODEA <>
+displayDev      DISPLAY_DEVICEA <>
 ; Operating system function initialized variables
 compNameBuf     BYTE    MaxBuf DUP (0)
 compNameSize    DWORD   MaxBuf
@@ -99,6 +101,7 @@ biosLength      DWORD   ?
 ; General purpose variables
 tmpbuf          BYTE    MaxBuf DUP (?)      ; Temp buffer for Int2Str or general use
 readbuf         BYTE    MaxBuf DUP (?)      ; Buffer for ReadConsoleA
+vidbuf          BYTE    MaxBuf DUP (?)      ; Graphics function buffer
 
         .CONST
 ; Header strings
@@ -106,6 +109,7 @@ header_line     BYTE    "-------------------------------------------------------
 header_os       BYTE    0Dh, 0Ah, "Operating System", 0Dh, 0Ah
 header_board    BYTE    0Dh, 0Ah, "Board", 0Dh, 0Ah
 header_proc     BYTE    0Dh, 0Ah, "Processor", 0Dh, 0Ah
+header_graphics BYTE    0Dh, 0Ah, "Graphics", 0Dh, 0Ah
 header_mem      BYTE    0Dh, 0Ah, "Memory", 0Dh, 0Ah
 header_disks    BYTE    0Dh, 0Ah, "Storage", 0Dh, 0Ah
 header_network  BYTE    0Dh, 0Ah, "Network", 0Dh, 0Ah
@@ -260,6 +264,14 @@ cpu_inst_rdrand BYTE    "RDRAND "
 cpu_inst_rdseed BYTE    "RDSEED "
 cpu_inst_sha    BYTE    "SHA "
 cpu_inst_apx    BYTE    "APX "
+; Graphics function strings
+vid_adapter     BYTE    "Adapter      : "
+vid_display     BYTE    "Display      : "
+vid_hz          BYTE    " Hz "
+vid_bpp         BYTE    " BPP"
+vid_primary     BYTE    " (Primary)"
+x_char          BYTE    "x"
+at_char         BYTE    " @ "
 ; Memory function strings
 mem_phys        BYTE    "Physical     : "
 mem_commit      BYTE    "Commit       : "
@@ -269,7 +281,6 @@ disk_letter_pad BYTE    "          : "
 ; Network function strings
 adapter_label   BYTE    "Adapter      : "
 ipv4_label      BYTE    "IPv4         : "
-net_not_found   BYTE    "No configured network adapters found", 0Dh, 0Ah
 ; Formatting and utility strings
 unknown         BYTE    "unknown"
 error_msg       BYTE    "error"
@@ -472,6 +483,13 @@ cores_done:
 
         call    PrintCpuFeatureFlags
 
+        ; Graphics section:
+        call    SetTextColorCyan
+        StrOut  header_graphics, LENGTHOF header_graphics
+        call    SetTextColorGray
+        StrOut  header_line, LENGTHOF header_line
+        call    PrintDisplayDetails
+
         ; Memory section:
         call    SetTextColorCyan
         StrOut  header_mem, LENGTHOF header_mem
@@ -604,18 +622,14 @@ cores_done:
         call    SetTextColorBrightWhite
         call    GetNetworkAdapters
         test    eax, eax
-        jz      skip_network_print          ; GetNetworkAdapters failed
-
+        jz      done                        ; GetNetworkAdapters failed
         call    PrintNetworkAdapters
 
+        ; Free heap memory used by network functions
         mov     rcx, [hHeap]                ; Handle to current process heap
         xor     edx, edx                    ; No flags (0)
         mov     r8, [pAdapterMemory]        ; Pointer to the memory block to be freed
         call    HeapFree                    ; Free memory allocated by GetNetworkAdapters
-
-        jmp     done                        ; Start procedure done
-skip_network_print:
-        StrOut  net_not_found, LENGTHOF net_not_found
 
 done:
         ; Reset terminal color attributes:
@@ -689,7 +703,6 @@ Int2Str ENDP
 ; Input:   RCX = bytes
 ;          RDX = pointer to buffer to store whole portion of GiB (XX.xx)
 ;          R8  = pointer to buffer to store decimal portion of GiB (xx.XX)
-
 Byte2GiB PROC
         mov     rax, rcx                    ; Bytes
         mov     r9, rdx                     ; Pointer to buffer for quotient
@@ -833,6 +846,30 @@ SetTextColorBrightWhite PROC
         add     rsp, 40
         ret
 SetTextColorBrightWhite ENDP
+
+; Return the length of a byte string.
+; Input:   RCX = pointer to buffer
+;          EDX = buffer length (DWORD)
+; Returns: EAX = length of string without null terminator (DWORD)
+StringLength PROC
+        push    rdi
+        xor     eax, eax                    ; Scan for null (0), or return 0 on zero length and exit
+        test    edx, edx                    ; Check for zero buffer length and exit
+        jz      done
+        mov     rdi, rcx
+        mov     ecx, edx
+        cld
+        repne   scasb
+        sub     edx, ecx
+        mov     eax, edx
+        dec     rdi
+        cmp     BYTE PTR [rdi], 0           ; Null character
+        jne     done
+        dec     eax
+done:
+        pop     rdi
+        ret
+StringLength ENDP
 
 ;=========================================
 ; Operating System Functions
@@ -2204,6 +2241,114 @@ done:   StrOut  newln, LENGTHOF newln
         pop     rbx
         ret
 PrintCpuFeatureFlags ENDP
+
+;=========================================
+; Graphics Functions
+;=========================================
+
+; Print Display Adapters and connected Monitors
+PrintDisplayDetails PROC
+        LOCAL   bufDevStr[DEVICE_STRING_LENGTH]:BYTE
+        push    rbx
+        push    rsi
+        push    rdi
+        sub     rsp, 40
+        xor     rbx, rbx
+
+display_loop:
+        mov     displayDev.cb, SIZEOF DISPLAY_DEVICEA
+        xor     ecx, ecx                ; lpDevice
+        mov     edx, ebx                ; iDevNum
+        lea     r8, displayDev          ; lpDisplayDevice
+        xor     r9d, r9d
+        call    EnumDisplayDevicesA
+        test    eax, eax
+        jz      display_done
+        inc     rbx
+        test    displayDev.StateFlags, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP
+        jz      display_loop
+
+        ; compare last adapter printed with current (skip if equal)
+        cld
+        lea     rsi, displayDev.DeviceString
+        lea     rdi, bufDevStr
+        mov     rcx, DEVICE_STRING_LENGTH
+        repe    cmpsb
+        jz      skip_adapter_name
+
+        ; print adapter name trimmed from full buffer length
+        call    SetTextColorYellow
+        StrOut  vid_adapter, LENGTHOF vid_adapter
+        call    SetTextColorBrightWhite
+        lea     rcx, displayDev.DeviceString
+        mov     edx, DEVICE_STRING_LENGTH
+        call    StringLength
+        StrOut  displayDev.DeviceString, eax
+        StrOut  newln, LENGTHOF newln
+
+        ; copy DeviceString to compare against
+        cld
+        lea     rsi, displayDev.DeviceString
+        lea     rdi, bufDevStr
+        mov     rcx, DEVICE_STRING_LENGTH
+        rep     movsb
+skip_adapter_name:
+
+        mov     devMode.dmSize, SIZEOF DEVMODEA
+        lea     rcx, displayDev.DeviceName  ; lpszDeviceName
+        mov     edx, ENUM_CURRENT_SETTINGS  ; iModeNum
+        lea     r8, devMode                 ; lpDevMode
+        call    EnumDisplaySettingsA
+        test    eax, eax
+        jz      display_loop
+
+        call    SetTextColorYellow
+        StrOut  vid_display, LENGTHOF vid_display
+        call    SetTextColorBrightWhite
+
+        mov     ecx, devMode.dmPelsWidth
+        lea     rdx, vidbuf
+        mov     r8d, LENGTHOF vidbuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  x_char, LENGTHOF x_char
+
+        mov     ecx, devMode.dmPelsHeight
+        lea     rdx, vidbuf
+        mov     r8d, LENGTHOF vidbuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  at_char, LENGTHOF at_char
+
+        mov     ecx, devMode.dmDisplayFrequency
+        lea     rdx, vidbuf
+        mov     r8d, LENGTHOF vidbuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  vid_hz, LENGTHOF vid_hz
+
+        mov     ecx, devMode.dmBitsPerPel
+        lea     rdx, vidbuf
+        mov     r8d, LENGTHOF vidbuf
+        call    Int2Str
+        StrOut  rax, r8d
+        StrOut  vid_bpp, LENGTHOF vid_bpp
+
+        test    displayDev.StateFlags, DISPLAY_DEVICE_PRIMARY_DEVICE
+        jz      not_primary_device
+        StrOut  vid_primary, LENGTHOF vid_primary
+not_primary_device:
+
+        StrOut  newln, LENGTHOF newln
+        jmp     display_loop  
+
+display_done:
+        add     rsp, 40
+        pop     rdi
+        pop     rsi
+        pop     rbx
+        ret
+PrintDisplayDetails ENDP
 
 ;=========================================
 ; Memory Functions

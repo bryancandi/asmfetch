@@ -48,6 +48,8 @@ GetProductInfo          PROTO dwOSMajorVersion:DWORD, dwOSMinorVersion:DWORD, dw
 GetTickCount64          PROTO
 GlobalMemoryStatusEx    PROTO lpBuffer:PTR MEMORYSTATUSEX
 RtlGetVersion           PROTO lpVersionInformation:PTR RTL_OSVERSIONINFOEXW
+EnumDisplayDevicesA     PROTO
+EnumDisplaySettingsA    PROTO
 
 ;----------------------------------------------------------------------------
 ; Constants
@@ -79,6 +81,16 @@ COMMON_LVB_GRID_LVERTICAL       EQU 0800h
 COMMON_LVB_GRID_RVERTICAL       EQU 1000h
 COMMON_LVB_REVERSE_VIDEO        EQU 4000h
 COMMON_LVB_UNDERSCORE           EQU 8000h
+
+; Display
+CCHDEVICENAME                   EQU 32
+CCHFORMNAME                     EQU 32
+ENUM_CURRENT_SETTINGS           EQU -1
+DISPLAY_DEVICE_ATTACHED_TO_DESKTOP EQU 1
+DISPLAY_DEVICE_PRIMARY_DEVICE   EQU 4
+DISPLAY_DEVICE_MIRRORING_DRIVER EQU 8
+DISPLAY_DEVICE_VGA_COMPATIBLE   EQU 16
+DEVICE_STRING_LENGTH            EQU 128
 
 ; IP_ADAPTER_INFO limits 
 MAX_ADAPTER_ADDRESS_LENGTH      EQU 8
@@ -197,4 +209,69 @@ IP_ADAPTER_INFO STRUCT 8
     LeaseExpires                QWORD ?            ; time_t (64-bit)
 IP_ADAPTER_INFO ENDS
 
+; Structures used by EnumDisplayDevicesA and EnumDisplaySettingsA
+DISPLAY_DEVICEA STRUCT
+    cb              DWORD ?
+    DeviceName      BYTE 32 DUP(?)
+    DeviceString    BYTE 128 DUP(?)
+    StateFlags      DWORD ?
+    DeviceID        BYTE 128 DUP(?)
+    DeviceKey       BYTE 128 DUP(?)
+DISPLAY_DEVICEA ENDS
+
+DEVMODEA STRUCT
+    dmDeviceName    BYTE 32 DUP(?)
+    dmSpecVersion   WORD ?
+    dmDriverVersion WORD ?
+    dmSize          WORD ?
+    dmDriverExtra   WORD ?
+    dmFields        DWORD ?
+
+    UNION
+        STRUCT
+            dmOrientation   SWORD ?
+            dmPaperSize     SWORD ?
+            dmPaperLength   SWORD ?
+            dmPaperWidth    SWORD ?
+            dmScale         SWORD ?
+            dmCopies        SWORD ?
+            dmDefaultSource SWORD ?
+            dmPrintQuality  SWORD ?
+        ENDS
+
+        STRUCT
+            dmPositionX             SDWORD ?
+            dmPositionY             SDWORD ?
+            dmDisplayOrientation    DWORD ?
+            dmDisplayFixedOutput    DWORD ?
+        ENDS
+    ENDS
+
+    dmColor         SWORD ?
+    dmDuplex        SWORD ?
+    dmYResolution   SWORD ?
+    dmTTOption      SWORD ?
+    dmCollate       SWORD ?
+
+    dmFormName      BYTE 32 DUP(?)
+    dmLogPixels     WORD ?
+    dmBitsPerPel    DWORD ?
+    dmPelsWidth     DWORD ?
+    dmPelsHeight    DWORD ?
+
+    UNION
+        dmDisplayFlags DWORD ?
+        dmNup          DWORD ?
+    ENDS
+
+    dmDisplayFrequency DWORD ?
+    dmICMMethod        DWORD ?
+    dmICMIntent        DWORD ?
+    dmMediaType        DWORD ?
+    dmDitherType       DWORD ?
+    dmReserved1        DWORD ?
+    dmReserved2        DWORD ?
+    dmPanningWidth     DWORD ?
+    dmPanningHeight    DWORD ?
+DEVMODEA ENDS
 ENDIF                                       ; ASMFETCH_INC
