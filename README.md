@@ -10,4 +10,4 @@
 This project is in development -- more features will be added.\
 Example (output may differ from the latest version):
 
-![Screenshot](./img/screenshots/asmfetch_store_0.6.2.0_2.png)
+![Screenshot](./img/screenshots/asmfetch_store_0.7.0.0_2.png)
