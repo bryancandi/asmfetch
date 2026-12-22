@@ -2590,10 +2590,14 @@ GetNetworkAdapters PROC
         lea     rdx, pAdapterSize           ; Size of the buffer pointed to by pAdapterMemory
         call    GetAdaptersInfo             ; Populate the IP_ADAPTER_INFO structures
         test    eax, eax
-        jnz     fail
+        jnz     fail_free
         mov     eax, 1                      ; Signal success (1)
         jmp     done
-
+fail_free:                                  ; If the second call to GetAdaptersInfo fails, free the allocated heap memory before falling through "fail" to return 0
+        mov     rcx, [hHeap]                ; Handle to current process heap
+        xor     edx, edx                    ; No flags (0)
+        mov     r8, [pAdapterMemory]        ; Pointer to the memory block to be freed
+        call    HeapFree                    ; Free memory allocated by GetNetworkAdapters
 fail:
         xor     eax, eax                    ; Signal failure (0)
 done:
