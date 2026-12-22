@@ -2644,7 +2644,13 @@ print_adapter:
         inc     r13d                        ; Printed++
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description ; RAX = pointer to current adapter description string
-        StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
+        push    rax
+        mov     rcx, rax
+        mov     edx, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
+        call    StringLength
+        mov     r9d, eax
+        pop     rax
+        StrOut  rax, r9d
         StrOut  newln, LENGTHOF newln
 
         call    SetTextColorYellow
@@ -2681,7 +2687,13 @@ print_loop_unconfigured:
         call    SetTextColorBrightWhite
         mov     rax, rbx
         lea     rax, [rax].IP_ADAPTER_INFO.Description
-        StrOut  rax, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
+        push    rax
+        mov     rcx, rax
+        mov     edx, MAX_ADAPTER_DESCRIPTION_LENGTH + 4
+        call    StringLength
+        mov     r9d, eax
+        pop     rax
+        StrOut  rax, r9d
         StrOut  newln, LENGTHOF newln
 
         call    SetTextColorYellow
